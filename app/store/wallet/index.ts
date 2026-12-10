@@ -90,6 +90,7 @@ type WalletStoreState = {
   addressConfirmation: string
   okxWalletInstalled: boolean
 
+  legacyTurnkeyAddress: string
   isSsoGoogleSigningIn: boolean
   trustWalletInstalled: boolean
   isSsoGoogleConfirming: boolean
@@ -139,6 +140,7 @@ const initialStateFactory = (): WalletStoreState => ({
   okxWalletInstalled: false,
   trustWalletInstalled: false,
   isFeeDelegationEnabled: true,
+  legacyTurnkeyAddress: '',
   turnkeyInjectiveAddress: '',
   isSsoCodePending: false,
   isSsoGoogleSigningIn: false,

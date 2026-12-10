@@ -178,7 +178,17 @@ async function connectPrivyAndMigrate(
     return
   }
 
-  return connectPrivy({ ...wallet, isCurrent })
+  const outcome = await connectPrivy({ ...wallet, isCurrent })
+
+  if (
+    outcome === 'connected' &&
+    result.type === 'ready' &&
+    result.legacyTurnkeyAddress
+  ) {
+    walletStore.$patch({ legacyTurnkeyAddress: result.legacyTurnkeyAddress })
+  }
+
+  return outcome
 }
 
 function startSignIn(

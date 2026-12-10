@@ -49,7 +49,7 @@ export type SignInErrorDetails = {
 
 export type MigrationResult =
   | { type: 'new_user' }
-  | { type: 'ready'; address?: string }
+  | { type: 'ready'; address?: string; legacyTurnkeyAddress?: string }
 
 // `error` is why the last code failed
 export type AskCode = (request: {

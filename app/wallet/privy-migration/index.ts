@@ -474,6 +474,22 @@ export async function migrate({
     return moveKey({ address, subOrgId, onKeyMove, privyUserId: user.id })
   }
 
+  if (
+    status.conflict?.reason === 'privy_wallet_mismatch' &&
+    status.address &&
+    status.turnkey
+  ) {
+    if (turnkeySession) {
+      await endTurnkeySession()
+    }
+
+    return {
+      type: 'ready',
+      address: status.address,
+      legacyTurnkeyAddress: status.turnkey.address
+    }
+  }
+
   const existingSignIn = status.conflict?.existingSignIn
 
   throw existingSignIn

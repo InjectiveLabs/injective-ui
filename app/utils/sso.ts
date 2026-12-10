@@ -1,5 +1,11 @@
+import { TURNKEY_RECOVERY_URL } from './constant'
 import { SignInError } from '../wallet/sign-in-error'
 import type { SignInCodeErrorReason } from '../types'
+
+export const getTurnkeyRecoveryUrl = (address: string) =>
+  TURNKEY_RECOVERY_URL
+    ? `${TURNKEY_RECOVERY_URL}#address=${encodeURIComponent(address)}`
+    : null
 
 // `turnkey` is Google confirming the Turnkey account of a key move
 export type SsoGoogleRedirect =
