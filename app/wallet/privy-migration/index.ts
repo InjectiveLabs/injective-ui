@@ -444,13 +444,18 @@ export async function migrate({
   onKeyMove?: () => void
   turnkeySession: null | string
 } & TurnkeySignIn): Promise<MigrationResult> {
-  const status = await fetchPrivyMigrationStatus(await getPrivyAccessToken())
+  const accessToken = await getPrivyAccessToken()
+
+  // Tabs share the Privy session: the status must be this user's
+  if (getTokenUserId(accessToken) !== user.id) {
+    throw new SignInError('session_changed')
+  }
+
+  const status = await fetchPrivyMigrationStatus(accessToken)
 
   if (status.status === 'ready') {
     if (status.turnkey && !user.custom_metadata?.migrated_at) {
-      await completePrivyMigration(await getPrivyAccessToken()).catch(
-        () => undefined
-      )
+      await completePrivyMigration(accessToken).catch(() => undefined)
     }
 
     if (turnkeySession) {
