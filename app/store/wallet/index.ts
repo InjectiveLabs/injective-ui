@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { IS_DEVNET } from '../../utils/constant'
-import { StatusType } from '@injectivelabs/utils'
 import { lazyPiniaAction } from '../../utils/pinia'
+import { sleep, StatusType } from '@injectivelabs/utils'
 import { GeneralException } from '@injectivelabs/exceptions'
 import { PrivateKey } from '@injectivelabs/sdk-ts/core/accounts'
 import { Wallet, isEvmWallet, isCosmosWallet } from '@injectivelabs/wallet-base'
@@ -58,6 +58,7 @@ import type { AutoSign } from '../../types'
 import type { ConnectAutoSignOptions } from '../../wallet/utils/authz'
 
 const AUTO_SIGN_GRANT_DURATION = 60 * 60 * 24 * 60
+const PRIVY_RESTORE_WAIT_MS = 3_000
 
 // The Privy sign-in, or its stub in apps without the Privy SDK (nuxt.config.ts)
 const loadPrivy = () => import('#shared-privy')
@@ -476,7 +477,11 @@ export const useSharedWalletStore = defineStore('sharedWallet', {
       }
 
       if (walletStore.isUserConnected && walletStore.wallet === Wallet.Privy) {
-        await walletStore.restorePrivySession()
+        const restore = walletStore.restorePrivySession()
+
+        // A slow Privy frame shouldn't hold page load; signing restores the session itself
+        restore.catch(() => undefined)
+        await Promise.race([restore, sleep(PRIVY_RESTORE_WAIT_MS)])
       }
 
       if (walletStore.autoSign?.privateKey) {
