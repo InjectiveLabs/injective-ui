@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { IS_DEVNET } from '../../utils/constant'
-import { StatusType } from '@injectivelabs/utils'
 import { lazyPiniaAction } from '../../utils/pinia'
+import { sleep, StatusType } from '@injectivelabs/utils'
 import { GeneralException } from '@injectivelabs/exceptions'
 import { PrivateKey } from '@injectivelabs/sdk-ts/core/accounts'
 import { Wallet, isEvmWallet, isCosmosWallet } from '@injectivelabs/wallet-base'
@@ -58,6 +58,10 @@ import type { AutoSign } from '../../types'
 import type { ConnectAutoSignOptions } from '../../wallet/utils/authz'
 
 const AUTO_SIGN_GRANT_DURATION = 60 * 60 * 24 * 60
+const PRIVY_RESTORE_WAIT_MS = 3_000
+
+// The Privy sign-in, or its stub in apps without the Privy SDK (nuxt.config.ts)
+const loadPrivy = () => import('#shared-privy')
 
 type WalletStoreState = {
   wallet: Wallet
@@ -81,12 +85,16 @@ type WalletStoreState = {
   rainbowInstalled: boolean
   phantomInstalled: boolean
   owalletInstalled: boolean
+  isSsoCodePending: boolean
   keplrEvmInstalled: boolean
   metamaskInstalled: boolean
   addressConfirmation: string
   okxWalletInstalled: boolean
 
+  legacyTurnkeyAddress: string
+  isSsoGoogleSigningIn: boolean
   trustWalletInstalled: boolean
+  isSsoGoogleConfirming: boolean
   isFeeDelegationEnabled: boolean
   turnkeyInjectiveAddress: string
   walletConnectStatus: WalletConnectStatus
@@ -133,7 +141,11 @@ const initialStateFactory = (): WalletStoreState => ({
   okxWalletInstalled: false,
   trustWalletInstalled: false,
   isFeeDelegationEnabled: true,
+  legacyTurnkeyAddress: '',
   turnkeyInjectiveAddress: '',
+  isSsoCodePending: false,
+  isSsoGoogleSigningIn: false,
+  isSsoGoogleConfirming: false,
   queueStatus: StatusType.Idle,
 
   // Cosmos wallets
@@ -175,7 +187,9 @@ export const useSharedWalletStore = defineStore('sharedWallet', {
     },
 
     isGoogleAuth: (state) => {
-      return ([Wallet.Magic, Wallet.Turnkey] as Wallet[]).includes(state.wallet)
+      return (
+        [Wallet.Magic, Wallet.Turnkey, Wallet.Privy] as Wallet[]
+      ).includes(state.wallet)
     },
 
     isWalletExemptFromGasFee: (state) => {
@@ -338,6 +352,17 @@ export const useSharedWalletStore = defineStore('sharedWallet', {
       'connectTurnkeyGoogle'
     ),
 
+    restorePrivySession: lazyPiniaAction(loadPrivy, 'restorePrivySession'),
+    signOutOfPrivy: lazyPiniaAction(loadPrivy, 'signOutOfPrivy'),
+    sendSsoEmailCode: lazyPiniaAction(loadPrivy, 'sendSsoEmailCode'),
+    submitSsoCode: lazyPiniaAction(loadPrivy, 'submitSsoCode'),
+    cancelSsoSignIn: lazyPiniaAction(loadPrivy, 'cancelSsoSignIn'),
+    startSsoGoogle: lazyPiniaAction(loadPrivy, 'startSsoGoogle'),
+    finishSsoGoogleRedirect: lazyPiniaAction(
+      loadPrivy,
+      'finishSsoGoogleRedirect'
+    ),
+
     async validateAndQueue() {
       const sharedWalletStore = useSharedWalletStore()
 
@@ -434,8 +459,10 @@ export const useSharedWalletStore = defineStore('sharedWallet', {
         })
       }
 
+      // Connecting Magic would cancel a Google sign-in that is finishing
       if (
         walletStore.wallet === Wallet.Magic &&
+        !walletStore.isSsoGoogleSigningIn &&
         (!walletStore.isUserConnected || walletStore.turnkeyInjectiveAddress)
       ) {
         await walletStore.connectMagic()
@@ -447,6 +474,14 @@ export const useSharedWalletStore = defineStore('sharedWallet', {
       ) {
         // refresh session
         await walletStrategy.getSessionOrConfirm()
+      }
+
+      if (walletStore.isUserConnected && walletStore.wallet === Wallet.Privy) {
+        const restore = walletStore.restorePrivySession()
+
+        // A slow Privy frame shouldn't hold page load; signing restores the session itself
+        restore.catch(() => undefined)
+        await Promise.race([restore, sleep(PRIVY_RESTORE_WAIT_MS)])
       }
 
       if (walletStore.autoSign?.privateKey) {
@@ -514,6 +549,10 @@ export const useSharedWalletStore = defineStore('sharedWallet', {
       const walletStore = useSharedWalletStore()
       const walletStrategy = await getWalletStrategy()
 
+      if (wallet !== Wallet.Privy) {
+        await walletStore.cancelSsoSignIn().catch(() => undefined)
+      }
+
       /**
        * We should disconnect only if there are no hardware wallets connected
        * and we still haven't fetched any addresses and we've already connected
@@ -559,14 +598,27 @@ export const useSharedWalletStore = defineStore('sharedWallet', {
       }
     },
 
-    async logout() {
+    async logout({
+      keepTurnkeySession = false
+    }: { keepTurnkeySession?: boolean } = {}) {
       const walletStore = useSharedWalletStore()
       const walletStrategy = await getWalletStrategy()
       const storageKey = walletStore.autoSign?.storageKey
 
       walletStore.walletConnectStatus = WalletConnectStatus.disconnecting
+      await walletStore.cancelSsoSignIn().catch(() => undefined)
 
-      await walletStrategy.disconnect()
+      if (walletStore.wallet === Wallet.Privy) {
+        // The strategy only forgets the wallet; Privy's SDK signs out
+        await walletStore
+          .signOutOfPrivy()
+          .catch((e: unknown) => console.warn('Privy sign-out failed', e))
+      }
+
+      // Turnkey's disconnect ends its session; keeping it lets the Privy sign-in move the key without a second code
+      if (!(keepTurnkeySession && walletStore.wallet === Wallet.Turnkey)) {
+        await walletStrategy.disconnect()
+      }
 
       if (storageKey) {
         await clearAutoSignKey(storageKey)
