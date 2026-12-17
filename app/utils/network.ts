@@ -13,6 +13,18 @@ export const getHubUrl = (): string => {
   return 'https://injhub.com'
 }
 
+export const getOneUrl = (): string => {
+  if (IS_DEVNET) {
+    return 'http://devnet.one.injective.dev'
+  }
+
+  if (IS_TESTNET) {
+    return 'http://testnet.one.injective.network'
+  }
+
+  return 'https://injective.com/one'
+}
+
 export const getMitoUrl = (): string => {
   if (IS_DEVNET) {
     return 'https://devnet.mito.fi'

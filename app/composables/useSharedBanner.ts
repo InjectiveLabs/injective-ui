@@ -1,5 +1,6 @@
 import { h, computed } from 'vue'
 import { isWithinInterval } from 'date-fns'
+import { getOneUrl } from '../utils/network'
 import { IS_HELIX, IS_MAINNET } from '../utils/constant'
 import type { SharedBanner } from '../types'
 
@@ -32,7 +33,7 @@ export default function useSharedBanner() {
             ? h('a', {
                 target: '_blank',
                 class: 'hover:opacity-80 underline cursor-pointer',
-                href: `https://injhub.com/proposal/${config.proposalId}`,
+                href: `${getOneUrl()}/governance/${config.proposalId}`,
               }, 'Find out more')
             : undefined
         ])
