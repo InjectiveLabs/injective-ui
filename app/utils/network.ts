@@ -22,7 +22,7 @@ export const getOneUrl = (): string => {
     return 'http://testnet.one.injective.network'
   }
 
-  return 'https://injective.com/one'
+  return 'https://one.injective.com'
 }
 
 export const getMitoUrl = (): string => {
